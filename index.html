@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>USMNT Player Ranker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ─── Shadcn Blue dark tokens ─── */
+    :root {
+      --background:          hsl(222.2, 84%, 4.9%);
+      --foreground:          hsl(210, 40%, 98%);
+      --card:                hsl(222.2, 84%, 4.9%);
+      --card-foreground:     hsl(210, 40%, 98%);
+      --primary:             hsl(217.2, 91.2%, 59.8%);
+      --primary-foreground:  hsl(222.2, 47.4%, 11.2%);
+      --secondary:           hsl(217.2, 32.6%, 17.5%);
+      --secondary-foreground:hsl(210, 40%, 98%);
+      --muted:               hsl(217.2, 32.6%, 17.5%);
+      --muted-foreground:    hsl(215, 20.2%, 65.1%);
+      --border:              hsl(217.2, 32.6%, 17.5%);
+      --input:               hsl(217.2, 32.6%, 17.5%);
+      --ring:                hsl(224.3, 76.3%, 48%);
+      --radius:              0.5rem;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--background);
+      color: var(--foreground);
+      min-height: 100vh;
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ─── Header ─── */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: hsla(222.2, 84%, 4.9%, 0.95);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      height: 57px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .header-title {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .header-title h1 {
+      font-size: 0.9rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+
+    .header-title p {
+      font-size: 0.75rem;
+      color: var(--muted-foreground);
+      margin-top: 1px;
+    }
+
+    #stats {
+      font-size: 0.8rem;
+      color: var(--muted-foreground);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Shadcn primary button */
+    #copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 14px;
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border: none;
+      border-radius: var(--radius);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: opacity 0.15s;
+    }
+    #copy-btn:hover:not(:disabled) { opacity: 0.88; }
+    #copy-btn:active:not(:disabled) { opacity: 0.75; }
+    #copy-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    #copy-msg {
+      display: none;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: #4ade80;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ─── Page container ─── */
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    /* ─── Loading ─── */
+    #loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 80px 0;
+      color: var(--muted-foreground);
+      font-size: 0.875rem;
+    }
+
+    .spinner {
+      width: 20px;
+      height: 20px;
+      border: 2px solid var(--border);
+      border-top-color: var(--foreground);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ─── Error ─── */
+    #error-screen {
+      display: none;
+      padding: 80px 0;
+      text-align: center;
+    }
+
+    #error-screen h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    #error-screen p {
+      font-size: 0.875rem;
+      color: var(--muted-foreground);
+      max-width: 340px;
+      margin: 0 auto;
+      line-height: 1.5;
+    }
+
+    /* ─── Alert (instructions) ─── */
+    #instructions {
+      display: none;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      font-size: 0.8rem;
+      color: var(--muted-foreground);
+      line-height: 1.6;
+    }
+
+    #instructions strong { color: var(--foreground); font-weight: 500; }
+
+    /* ─── Player list ─── */
+    #player-list {
+      display: none;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* ─── Player card — Shadcn Card ─── */
+    .player-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      transition: box-shadow 0.15s, opacity 0.15s;
+    }
+
+    .player-card:hover {
+      box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+    }
+
+    .player-card.sortable-ghost { opacity: 0.3; }
+
+    .player-card.sortable-chosen {
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      cursor: grabbing;
+    }
+
+    /* drag handle */
+    .drag-handle {
+      display: grid;
+      grid-template-columns: repeat(2, 3px);
+      gap: 2.5px;
+      flex-shrink: 0;
+      padding: 2px 3px;
+      color: var(--muted-foreground);
+      opacity: 0.35;
+      transition: opacity 0.15s;
+    }
+
+    .drag-handle span {
+      width: 3px;
+      height: 3px;
+      background: currentColor;
+      border-radius: 50%;
+    }
+
+    .player-card:hover .drag-handle { opacity: 0.6; }
+
+    /* player info */
+    .player-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .player-name {
+      font-size: 0.875rem;
+      font-weight: 500;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      letter-spacing: -0.01em;
+      color: #0a0a0a;
+    }
+
+    .player-meta {
+      font-size: 0.75rem;
+      color: #737373;
+      margin-top: 1px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* ─── Score badge — Shadcn Badge ─── */
+    .score-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 40px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: calc(var(--radius) - 2px);
+      font-size: 0.75rem;
+      font-weight: 600;
+      flex-shrink: 0;
+      letter-spacing: 0.01em;
+    }
+
+    .score-badge.scored {
+      background: var(--secondary);
+      color: var(--secondary-foreground);
+      border: 1px solid transparent;
+    }
+
+    .score-badge.unscored {
+      background: transparent;
+      color: var(--muted-foreground);
+      border: 1px solid var(--border);
+      font-weight: 400;
+    }
+
+    /* ─── Separator line between scored / unscored ─── */
+    .zone-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 8px 0;
+      color: var(--muted-foreground);
+      font-size: 0.7rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .zone-divider::before,
+    .zone-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ─── Mobile ─── */
+    @media (max-width: 480px) {
+      header { padding: 0 16px; gap: 12px; }
+      .header-title p { display: none; }
+      #stats { display: none; }
+      #copy-btn { padding: 0 10px; font-size: 0.75rem; }
+      .container { padding: 16px 12px 48px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-title">
+    <h1>USMNT Player Ranker</h1>
+    <p>Scuffed Power Rankings</p>
+  </div>
+  <span id="stats"></span>
+  <button id="copy-btn" disabled>Copy for Sheets</button>
+  <span id="copy-msg">✓ Copied!</span>
+</header>
+
+<div class="container">
+  <div id="loading">
+    <div class="spinner"></div>
+    <span>Fetching players…</span>
+  </div>
+
+  <div id="error-screen">
+    <h2>Couldn't load players</h2>
+    <p id="error-detail">Make sure the Google Sheet is set to "Anyone with the link can view."</p>
+  </div>
+
+  <div id="instructions">
+    <strong>How to use:</strong> Drag to reorder. The top 50 are scored 99 → 50 by position. Drag an unscored player up to expand the scored zone. Click <strong>Copy for Sheets</strong> when done.
+  </div>
+
+  <ul id="player-list"></ul>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const SHEET_ID = '1sH5NJRCFlM5bR-TD4w5K4XOnswZR4ziCQQ4K8tF2P4A';
+  const RATINGS_GID = '0';
+  let scoredCount = 50; // expands/contracts as players cross the boundary
+
+  // players[i] = { name, score } — indexed by original sheet row order (never reordered)
+  let players = [];
+
+  // ─── CSV parser ───
+  function parseCSV(text) {
+    const rows = [];
+    let i = 0;
+    const n = text.length;
+
+    while (i < n) {
+      const row = [];
+      while (i < n) {
+        let field = '';
+        if (text[i] === '"') {
+          i++;
+          while (i < n) {
+            if (text[i] === '"') {
+              if (text[i + 1] === '"') { field += '"'; i += 2; }
+              else { i++; break; }
+            } else {
+              field += text[i++];
+            }
+          }
+        } else {
+          while (i < n && text[i] !== ',' && text[i] !== '\r' && text[i] !== '\n') {
+            field += text[i++];
+          }
+        }
+        row.push(field);
+        if (i < n && text[i] === ',') { i++; continue; }
+        break;
+      }
+      if (i < n && text[i] === '\r') i++;
+      if (i < n && text[i] === '\n') i++;
+      if (row.length > 1 || (row.length === 1 && row[0] !== '')) rows.push(row);
+    }
+    return rows;
+  }
+
+  // ─── Load ───
+  async function loadPlayers() {
+    const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${RATINGS_GID}`;
+    let csv;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      csv = await res.text();
+    } catch (err) {
+      showError(err.message);
+      return;
+    }
+
+    const rows = parseCSV(csv);
+    players = [];
+
+    for (let r = 1; r < rows.length; r++) {
+      const rankCol = (rows[r][0] || '').trim();
+      const nameCol = (rows[r][1] || '').trim();
+      if (/^\d+$/.test(rankCol) && nameCol) {
+        players.push({
+          name: nameCol,
+          pos:  (rows[r][9]  || '').trim(),
+          age:  (rows[r][3]  || '').trim(),
+          club: (rows[r][11] || '').trim(),
+          score: null,
+        });
+      }
+    }
+
+    if (players.length === 0) {
+      showError('No player rows found in the sheet.');
+      return;
+    }
+
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('instructions').style.display = 'block';
+
+    scoredCount = Math.min(50, players.length);
+    renderList();
+    recalculateScores(); // sets initial scores for positions 1–50
+    initSortable();
+    document.getElementById('copy-btn').disabled = false;
+  }
+
+  // ─── Render (builds DOM, scores assigned separately by recalculateScores) ───
+  function renderList() {
+    const list = document.getElementById('player-list');
+    list.style.display = 'flex';
+    list.innerHTML = '';
+
+    players.forEach((player, idx) => {
+      const li = document.createElement('li');
+      li.className = 'player-card';
+      li.dataset.idx = String(idx);
+
+      li.innerHTML = `
+        <div class="drag-handle" aria-hidden="true">
+          <span></span><span></span>
+          <span></span><span></span>
+          <span></span><span></span>
+        </div>
+        <div class="player-info">
+          <div class="player-name" title="${esc(player.name)}">${esc(player.name)}</div>
+          ${[player.pos, player.age, player.club].filter(Boolean).length ? `<div class="player-meta">${esc([player.pos, player.age, player.club].filter(Boolean).join(' · '))}</div>` : ''}
+        </div>
+        <div class="score-badge unscored">—</div>`;
+
+      list.appendChild(li);
+    });
+  }
+
+  // ─── Recalculate all scores from current DOM order ───
+  function recalculateScores() {
+    const cards = document.querySelectorAll('#player-list .player-card');
+    cards.forEach((card, i) => {
+      const position = i + 1;
+      const idx = parseInt(card.dataset.idx, 10);
+      const score = position <= scoredCount ? (100 - position) : null;
+
+      players[idx].score = score;
+
+      const badge = card.querySelector('.score-badge');
+      if (score !== null) {
+        badge.textContent = score;
+        badge.className = 'score-badge scored';
+      } else {
+        badge.textContent = '—';
+        badge.className = 'score-badge unscored';
+      }
+    });
+
+    updateStats();
+  }
+
+  // ─── Drag-and-drop ───
+  function initSortable() {
+    Sortable.create(document.getElementById('player-list'), {
+      animation: 150,
+      ghostClass: 'sortable-ghost',
+      chosenClass: 'sortable-chosen',
+      onEnd: (evt) => {
+        const oldPos = evt.oldIndex + 1;
+        const newPos = evt.newIndex + 1;
+        // Unranked player dragged into scored zone → expand
+        if (oldPos > scoredCount && newPos <= scoredCount) {
+          scoredCount++;
+        }
+        // Scored player dragged out of scored zone → contract
+        else if (oldPos <= scoredCount && newPos > scoredCount) {
+          scoredCount--;
+        }
+        recalculateScores();
+      },
+    });
+  }
+
+  // ─── Stats ───
+  function updateStats() {
+    const scored = players.filter(p => p.score !== null).length;
+    document.getElementById('stats').textContent = `${scored} / ${players.length} scored`;
+  }
+
+  // ─── Copy to clipboard ───
+  document.getElementById('copy-btn').addEventListener('click', () => {
+    // Output in ORIGINAL sheet row order — one score per line, blank if unscored
+    const text = players.map(p => (p.score !== null ? String(p.score) : '')).join('\n');
+
+    const showConfirm = () => {
+      const msg = document.getElementById('copy-msg');
+      msg.style.display = 'inline';
+      setTimeout(() => { msg.style.display = 'none'; }, 2800);
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(showConfirm).catch(() => fallbackCopy(text, showConfirm));
+    } else {
+      fallbackCopy(text, showConfirm);
+    }
+  });
+
+  function fallbackCopy(text, cb) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try { document.execCommand('copy'); cb(); } catch (_) {}
+    document.body.removeChild(ta);
+  }
+
+  // ─── Error ───
+  function showError(msg) {
+    document.getElementById('loading').style.display = 'none';
+    const screen = document.getElementById('error-screen');
+    screen.style.display = 'block';
+    document.getElementById('error-detail').textContent = msg;
+  }
+
+  // ─── Util ───
+  function esc(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  loadPlayers();
+})();
+</script>
+</body>
+</html>
